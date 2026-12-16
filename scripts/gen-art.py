@@ -4,13 +4,14 @@
 from __future__ import annotations
 
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 BP = ROOT / "packs" / "BP"
 RP = ROOT / "packs" / "RP"
 ART = ROOT / "art"
 ITEMS = RP / "textures" / "items"
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 CLEAR = (0, 0, 0, 0)
 OUTLINE = (58, 42, 34, 255)
@@ -148,6 +149,57 @@ BOOK_PALETTE = {
 }
 
 
+def pixel_text(text: str, size: int, scale: int, color, shadow=(20, 22, 32, 255)):
+    """文字を低解像度で描いてから整数倍に拡大し、ドット文字にする。"""
+    font = ImageFont.truetype(FONT, size)
+    box = font.getbbox(text)
+    w = box[2] - box[0] + 3
+    h = box[3] - box[1] + 3
+
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).text((1 - box[0], 1 - box[1]), text, font=font, fill=255)
+    mask = mask.point(lambda v: 255 if v >= 110 else 0)
+
+    low = Image.new("RGBA", (w + 1, h + 1), (0, 0, 0, 0))
+    shadow_mask = Image.new("L", (w + 1, h + 1), 0)
+    shadow_mask.paste(mask, (1, 1))
+    low.paste(shadow, (0, 0), shadow_mask)
+    low.paste(color, (0, 0), mask)
+    return low.resize(((w + 1) * scale, (h + 1) * scale), Image.NEAREST)
+
+
+def draw_thumbnail(icon: Image.Image) -> Image.Image:
+    width, height = 720, 340
+    image = Image.new("RGBA", (width, height), (27, 32, 44, 255))
+    draw = ImageDraw.Draw(image)
+
+    # 外周の枠（ベタ塗り）
+    draw.rectangle((0, 0, width - 1, height - 1), outline=(54, 62, 80, 255), width=4)
+    draw.rectangle((10, 10, width - 11, height - 11), outline=(38, 45, 60, 255), width=2)
+
+    # アイコンと影
+    big = icon.resize((256, 256), Image.NEAREST)
+    shadow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    mask = big.split()[3].point(lambda v: 110 if v else 0)
+    shadow.paste((12, 15, 22, 255), (52, 52), mask)
+    image.alpha_composite(shadow)
+    image.alpha_composite(big, (44, 44))
+
+    white = (244, 244, 248, 255)
+    pink = (255, 170, 190, 255)
+    muted = (166, 176, 196, 255)
+    dim = (116, 126, 146, 255)
+
+    image.alpha_composite(pixel_text("PETTING", 18, 3, white), (336, 70))
+    image.alpha_composite(pixel_text("ANIMALS", 18, 3, white), (336, 120))
+
+    image.alpha_composite(pixel_text("PET / RENAME / GIFTS", 10, 2, pink), (338, 190))
+    image.alpha_composite(pixel_text("THREE HEART LEVELS", 10, 2, muted), (338, 214))
+    image.alpha_composite(pixel_text("MINECRAFT BEDROCK ADDON", 8, 2, dim), (338, 266))
+
+    return image
+
+
 def main() -> None:
     ART.mkdir(parents=True, exist_ok=True)
     ITEMS.mkdir(parents=True, exist_ok=True)
@@ -157,6 +209,7 @@ def main() -> None:
     icon.resize((512, 512), Image.NEAREST).save(ART / "pack_icon_512.png")
     icon.resize((128, 128), Image.NEAREST).save(BP / "pack_icon.png")
     icon.resize((128, 128), Image.NEAREST).save(RP / "pack_icon.png")
+    draw_thumbnail(icon).convert("RGB").save(ART / "mcpedl_thumbnail_720x340.png")
 
     glove = from_ascii(GLOVE_ROWS, GLOVE_PALETTE)
     for hx, hy in ((6, 6), (7, 6), (9, 6), (10, 6), (6, 7), (7, 7), (8, 7), (9, 7), (10, 7), (7, 8), (8, 8), (9, 8), (8, 9)):

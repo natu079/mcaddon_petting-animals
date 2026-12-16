@@ -1,6 +1,6 @@
 {
   "name": "mc-addon-petting-animals",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "petting-animals Minecraft Bedrock addon",
