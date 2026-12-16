@@ -3,7 +3,9 @@ export const GLOVE_ID = "petting_animals:petting_glove";
 export const MAX_LEVEL = 5;
 export const LEVEL_THRESHOLDS = [0, 1, 3, 6, 10, 15] as const;
 export const PET_COOLDOWN_TICKS = 15;
-export const GIFT_COOLDOWN_TICKS = 20 * 60 * 5;
+export const AFFECTION_COOLDOWN_TICKS = 20 * 15;
+export const GIFT_COOLDOWN_LEVEL4_TICKS = 20 * 60 * 10;
+export const GIFT_COOLDOWN_LEVEL5_TICKS = 20 * 60 * 5;
 
 export interface Gift {
   id: string;
@@ -65,4 +67,27 @@ export function progressText(points: number, level: number): string {
   const next = nextLevelPoints(level);
   if (next === null) return "§dなかよし！";
   return `§7あと${Math.max(1, next - points)}回`;
+}
+
+export function levelTitle(level: number): string {
+  switch (level) {
+    case 0:
+      return "はじめまして";
+    case 1:
+      return "ともだち";
+    case 2:
+      return "ごきげん";
+    case 3:
+      return "おともだち";
+    case 4:
+      return "おれいずき";
+    default:
+      return "なかよし";
+  }
+}
+
+export function giftCooldownForLevel(level: number): number | null {
+  if (level >= MAX_LEVEL) return GIFT_COOLDOWN_LEVEL5_TICKS;
+  if (level >= 4) return GIFT_COOLDOWN_LEVEL4_TICKS;
+  return null;
 }

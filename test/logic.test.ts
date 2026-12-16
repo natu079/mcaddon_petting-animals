@@ -2,11 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MinecraftEntityTypes, MinecraftItemTypes } from "@minecraft/vanilla-data";
 import {
+  AFFECTION_COOLDOWN_TICKS,
+  GIFT_COOLDOWN_LEVEL4_TICKS,
+  GIFT_COOLDOWN_LEVEL5_TICKS,
   LEVEL_THRESHOLDS,
   MAX_LEVEL,
   SPECIES,
+  giftCooldownForLevel,
   heartsBar,
   levelForPoints,
+  levelTitle,
   nextLevelPoints,
   progressText,
 } from "../src/logic";
@@ -69,4 +74,24 @@ test("ハート表示", () => {
 test("進捗テキスト", () => {
   assert.equal(progressText(1, 1), "§7あと2回");
   assert.equal(progressText(15, 5), "§dなかよし！");
+});
+
+test("なつき度アップのクールダウン", () => {
+  assert.equal(AFFECTION_COOLDOWN_TICKS, 20 * 15);
+});
+
+test("お礼のクールダウンは ♥4 と ♥5 で変わる", () => {
+  assert.equal(giftCooldownForLevel(3), null);
+  assert.equal(giftCooldownForLevel(4), GIFT_COOLDOWN_LEVEL4_TICKS);
+  assert.equal(giftCooldownForLevel(5), GIFT_COOLDOWN_LEVEL5_TICKS);
+  assert.ok(GIFT_COOLDOWN_LEVEL5_TICKS < GIFT_COOLDOWN_LEVEL4_TICKS);
+});
+
+test("ハートごとの呼び名", () => {
+  assert.equal(levelTitle(0), "はじめまして");
+  assert.equal(levelTitle(1), "ともだち");
+  assert.equal(levelTitle(2), "ごきげん");
+  assert.equal(levelTitle(3), "おともだち");
+  assert.equal(levelTitle(4), "おれいずき");
+  assert.equal(levelTitle(5), "なかよし");
 });
