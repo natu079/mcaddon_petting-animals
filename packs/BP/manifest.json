@@ -1,0 +1,58 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "petting-animals BP",
+    "description": "petting-animals behavior pack",
+    "uuid": "6b845b71-650c-4ded-aac3-38da3b3c5018",
+    "version": [
+      0,
+      1,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      26,
+      70
+    ]
+  },
+  "modules": [
+    {
+      "type": "data",
+      "uuid": "9c8e46e6-fd9f-4eb0-ac04-375ce4fae1b9",
+      "version": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "bd5d4e02-df96-442e-948e-8d2c17e46b9f",
+      "version": [
+        0,
+        1,
+        0
+      ],
+      "entry": "scripts/main.js"
+    }
+  ],
+  "dependencies": [
+    {
+      "module_name": "@minecraft/server",
+      "version": "2.12.0"
+    },
+    {
+      "module_name": "@minecraft/server-ui",
+      "version": "2.4.0"
+    },
+    {
+      "uuid": "77fd937f-18d8-4259-8e8a-628c8b725492",
+      "version": [
+        0,
+        1,
+        0
+      ]
+    }
+  ]
+}
