@@ -10,26 +10,65 @@
   "cardText": "なでなで手袋で動物をなでて、なつき度を3段階に育てるアドオン。",
   "description": "なでなで手袋で動物をなでて、なつき度を3段階に育てるアドオンです。♥1で名前を付け、♥2でお礼のアイテムをもらい、♥3ではお礼が5分ごとになって、そばにいると体力が回復します。ねこやおおかみ、パンダなど24種の動物に対応しています。",
   "facts": [
-    { "label": "公開", "value": "2026.12" },
-    { "label": "バージョン", "value": "1.0.0" },
-    { "label": "担当", "value": "企画・実装" },
-    { "label": "構成", "value": "TypeScript / Minecraft Bedrock Script API" },
-    { "label": "配信", "value": "GitHub Releases" }
+    {
+      "label": "公開",
+      "value": "2026.12"
+    },
+    {
+      "label": "バージョン",
+      "value": "1.0.0"
+    },
+    {
+      "label": "担当",
+      "value": "企画・実装"
+    },
+    {
+      "label": "構成",
+      "value": "TypeScript / Minecraft Bedrock Script API"
+    },
+    {
+      "label": "配信",
+      "value": "CurseForge / クラフターズコロニー / AORIN / GitHub"
+    }
   ],
   "links": [
     {
-      "label": "GitHub で見る",
-      "url": "https://github.com/natu079/mcaddon_petting-animals",
+      "label": "CurseForge で見る",
+      "url": "https://www.curseforge.com/minecraft-bedrock/addons/petting-animals",
       "primary": true
+    },
+    {
+      "label": "クラフターズコロニーで見る",
+      "url": "https://minecraft-mcworld.com/282632/"
+    },
+    {
+      "label": "AORIN で見る",
+      "url": "https://aorin.net/v/Petting-Animals-oCZY/"
+    },
+    {
+      "label": "GitHub で見る",
+      "url": "https://github.com/natu079/mcaddon_petting-animals"
     }
   ],
   "images": {
     "icon": "art/pack_icon_512.png",
     "screenshots": [
-      { "src": "share/v1.0.0/screenshots/01-petting.jpg", "alt": "ねこ「ミケ」をなでてハートが上がる様子" },
-      { "src": "share/v1.0.0/screenshots/02-petting-menu.jpg", "alt": "なでなでメニュー（♥3 なかよし）" },
-      { "src": "share/v1.0.0/screenshots/03-rename.jpg", "alt": "名前をつける画面" },
-      { "src": "share/v1.0.0/screenshots/04-recipe.jpg", "alt": "なでなで手袋のクラフトレシピ" }
+      {
+        "src": "share/v1.0.0/screenshots/01-petting.jpg",
+        "alt": "ねこ「ミケ」をなでてハートが上がる様子"
+      },
+      {
+        "src": "share/v1.0.0/screenshots/02-petting-menu.jpg",
+        "alt": "なでなでメニュー（♥3 なかよし）"
+      },
+      {
+        "src": "share/v1.0.0/screenshots/03-rename.jpg",
+        "alt": "名前をつける画面"
+      },
+      {
+        "src": "share/v1.0.0/screenshots/04-recipe.jpg",
+        "alt": "なでなで手袋のクラフトレシピ"
+      }
     ]
   }
 }
