@@ -4,11 +4,12 @@
 
 - GitHub Releases: **公開済み** — https://github.com/natu079/mcaddon_petting-animals/releases/tag/v1.0.0
 - GitHub リポジトリ: **公開** — https://github.com/natu079/mcaddon_petting-animals
-- CurseForge: **投稿準備中 / 投稿後に更新**
-  - 管理画面: 作成後に追記
-  - 公開 URL 予定: https://www.curseforge.com/minecraft-bedrock/addons/petting-animals
+- CurseForge: **投稿済み・審査中**
+  - 管理画面: https://authors.curseforge.com/#/projects/1879496
+  - プレビュー: https://www.curseforge.com/minecraft-bedrock/addons/petting-animals/preview
+  - 公開 URL: https://www.curseforge.com/minecraft-bedrock/addons/petting-animals
   - slug: `petting-animals`
-  - ファイル: `Petting Animals v1.0.0`（Release / 26.70）
+  - ファイル: `Petting Animals v1.0.0`（Release / 26.70）— 自動公開設定・Under Review
   - 画像: スクリーンショット4枚 + MCPEDL サムネイル（タイトル `MCPEDL`）
   - ライセンス: MIT / Allow distribution to 3rd party
   - Source: GitHub `https://github.com/natu079/mcaddon_petting-animals`
