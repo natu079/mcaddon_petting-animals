@@ -1,0 +1,18 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shapeless": {
+    "description": {
+      "identifier": "petting_animals:friend_book"
+    },
+    "tags": ["crafting_table"],
+    "unlock": [{ "item": "minecraft:book" }],
+    "ingredients": [
+      { "item": "minecraft:book" },
+      { "item": "minecraft:pink_dye" }
+    ],
+    "result": {
+      "item": "petting_animals:friend_book",
+      "count": 1
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "resource_pack_name": "petting-animals",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "pa_petting_glove": {
+      "textures": "textures/items/pa_petting_glove"
+    },
+    "pa_friend_book": {
+      "textures": "textures/items/pa_friend_book"
+    }
+  }
+}

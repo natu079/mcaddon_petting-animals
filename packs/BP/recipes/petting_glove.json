@@ -1,0 +1,23 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "petting_animals:petting_glove"
+    },
+    "tags": ["crafting_table"],
+    "unlock": [{ "item": "minecraft:leather" }],
+    "pattern": [
+      " L ",
+      "LDL",
+      " L "
+    ],
+    "key": {
+      "L": { "item": "minecraft:leather" },
+      "D": { "item": "minecraft:pink_dye" }
+    },
+    "result": {
+      "item": "petting_animals:petting_glove",
+      "count": 1
+    }
+  }
+}
