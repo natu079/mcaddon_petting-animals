@@ -10,30 +10,24 @@ import {
   world,
 } from "@minecraft/server";
 import {
-  AFFECTION_COOLDOWN_TICKS,
   GLOVE_ID,
   MAX_LEVEL,
   PET_COOLDOWN_TICKS,
   SPECIES,
   Species,
+  applyDailyHearts,
+  clampHearts,
   giftCooldownForLevel,
   heartsBar,
-  levelForPoints,
   levelTitle,
-  progressText,
 } from "./logic";
 
 const PREFIX = "§d[なでなで]§r";
-const DP_POINTS = "petting_animals:points";
+const DP_HEARTS = "petting_animals:hearts";
+const DP_LAST_CARE_DAY = "petting_animals:last_care_day";
+const DP_LAST_EVAL_DAY = "petting_animals:last_eval_day";
 const DP_LAST_PET = "petting_animals:last_pet";
-const DP_LAST_AFFECTION = "petting_animals:last_affection";
 const DP_LAST_GIFT = "petting_animals:last_gift";
-const DP_FOLLOW = "petting_animals:follow";
-const DP_OWNER = "petting_animals:follow_owner";
-
-const FOLLOW_STOP_DISTANCE = 3.2;
-const FOLLOW_TELEPORT_DISTANCE = 12;
-const FOLLOW_OWNER_RADIUS = 32;
 
 function getNumber(entity: Entity, key: string): number {
   const value = entity.getDynamicProperty(key);
@@ -43,6 +37,15 @@ function getNumber(entity: Entity, key: string): number {
 function getTick(entity: Entity, key: string): number {
   const value = entity.getDynamicProperty(key);
   return typeof value === "number" && Number.isFinite(value) ? value : -100000;
+}
+
+function getStoredDay(entity: Entity, key: string): number | undefined {
+  const value = entity.getDynamicProperty(key);
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function getHearts(entity: Entity): number {
+  return clampHearts(getNumber(entity, DP_HEARTS));
 }
 
 function formatName(entity: Entity, species: Species): string {
@@ -67,8 +70,28 @@ function spawnHearts(dimension: Dimension, location: Vector3, count: number): vo
   }
 }
 
-function maybeGiveGift(player: Player, target: Entity, species: Species, level: number): void {
-  const cooldown = giftCooldownForLevel(level);
+/**
+ * マイクラの1日単位で、なでられなかった日のぶんハートを減らします。
+ * 呼ぶたびに「前回評価した日から今日の前日まで」を精算します。
+ */
+function settleDailyHearts(entity: Entity, today: number): { hearts: number; decayed: number } {
+  const result = applyDailyHearts(
+    getHearts(entity),
+    getStoredDay(entity, DP_LAST_CARE_DAY),
+    getStoredDay(entity, DP_LAST_EVAL_DAY),
+    today
+  );
+  if (getNumber(entity, DP_HEARTS) !== result.hearts) {
+    entity.setDynamicProperty(DP_HEARTS, result.hearts);
+  }
+  if (getStoredDay(entity, DP_LAST_EVAL_DAY) !== result.lastEvalDay) {
+    entity.setDynamicProperty(DP_LAST_EVAL_DAY, result.lastEvalDay);
+  }
+  return { hearts: result.hearts, decayed: result.decayed };
+}
+
+function maybeGiveGift(player: Player, target: Entity, species: Species, hearts: number): void {
+  const cooldown = giftCooldownForLevel(hearts);
   if (cooldown === null) return;
 
   const now = system.currentTick;
@@ -119,8 +142,6 @@ function petAnimal(player: Player, target: Entity): void {
   if (now - getTick(target, DP_LAST_PET) < PET_COOLDOWN_TICKS) return;
   target.setDynamicProperty(DP_LAST_PET, now);
 
-  const oldPoints = getNumber(target, DP_POINTS);
-  const oldLevel = levelForPoints(oldPoints);
   const head = target.getHeadLocation();
   const dimension = target.dimension;
   const name = formatName(target, species);
@@ -131,9 +152,12 @@ function petAnimal(player: Player, target: Entity): void {
     // 向きの変更に失敗しても続行します。
   }
 
-  const sinceAffection = now - getTick(target, DP_LAST_AFFECTION);
-  if (oldPoints > 0 && sinceAffection < AFFECTION_COOLDOWN_TICKS) {
-    // まだ次の♥には届きませんが、なでた反応だけ返します。
+  const today = world.getDay();
+  const settled = settleDailyHearts(target, today);
+  let hearts = settled.hearts;
+
+  // 今日はもうなでた日
+  if (getStoredDay(target, DP_LAST_CARE_DAY) === today) {
     spawnHearts(dimension, head, 1);
     try {
       dimension.playSound("random.pop", head, {
@@ -143,47 +167,42 @@ function petAnimal(player: Player, target: Entity): void {
     } catch {
       // 無視します。
     }
-    const remaining = Math.ceil((AFFECTION_COOLDOWN_TICKS - sinceAffection) / 20);
     player.onScreenDisplay.setActionBar(
-      `${PREFIX} ${name} ${heartsBar(oldLevel)} §7ごきげん♪ つぎの♥まで あと${remaining}秒`
+      `${PREFIX} ${name} ${heartsBar(hearts)} §7今日はもうなでたよ。あしたまたなでてね`
     );
     return;
   }
 
-  const points = oldPoints + 1;
-  target.setDynamicProperty(DP_POINTS, points);
-  target.setDynamicProperty(DP_LAST_AFFECTION, now);
-  const level = levelForPoints(points);
+  const oldHearts = hearts;
+  hearts = Math.min(MAX_LEVEL, hearts + 1);
+  target.setDynamicProperty(DP_HEARTS, hearts);
+  target.setDynamicProperty(DP_LAST_CARE_DAY, today);
+  target.setDynamicProperty(DP_LAST_EVAL_DAY, today);
 
-  const leveledUp = level > oldLevel;
-  const heartCount = Math.min(10, Math.min(7, 1 + level) + (leveledUp ? 4 : 0));
-  spawnHearts(dimension, head, heartCount);
+  const leveledUp = hearts > oldHearts;
+  spawnHearts(dimension, head, leveledUp ? 7 : 1 + hearts);
   try {
     dimension.playSound("random.pop", head, {
       volume: 0.45,
-      pitch: 1.0 + level * 0.06 + Math.random() * 0.1,
+      pitch: 1.0 + hearts * 0.08 + Math.random() * 0.1,
     });
   } catch {
     // 効果音が鳴らなくても続行します。
   }
 
-  if (level >= 2) {
-    try {
-      if (target.isOnGround) {
-        target.applyImpulse({ x: 0, y: leveledUp ? 0.22 : 0.18, z: 0 });
-      }
-    } catch {
-      // ジャンプできなくても続行します。
-    }
-  }
-
   player.onScreenDisplay.setActionBar(
-    `${PREFIX} ${name} ${heartsBar(level)} ${levelTitle(level)} ${progressText(points, level)}`
+    `${PREFIX} ${name} ${heartsBar(hearts)} ${levelTitle(hearts)}`
   );
 
-  if (oldPoints === 0) {
+  if (settled.decayed > 0) {
     player.sendMessage(
-      `${PREFIX} スニークしながら手袋でタップすると、名前や ついてくるを設定できるよ`
+      `${PREFIX} ${name} は なでない日がつづいて ♥が${settled.decayed}つ 下がっていたみたい…`
+    );
+  }
+
+  if (hearts === 1 && oldHearts === 0) {
+    player.sendMessage(
+      `${PREFIX} スニークしながら手袋でタップすると、名前を変えられるよ`
     );
   }
 
@@ -194,22 +213,16 @@ function petAnimal(player: Player, target: Entity): void {
       // 無視します。
     }
     const levelMessage =
-      level === 1
-        ? "ともだちになった！"
-        : level === 2
-          ? "ごきげん！ なでると よろこんで はねるよ"
-          : level === 3
-            ? "おともだち！ スニーク＋手袋のメニューで ついてくるを選べるよ"
-            : level === 4
-              ? "おれいずき！ なでると おれいをくれるよ（10分に1回）"
-              : "なかよし！ おれいが5分に1回になって、そばにいると 少しずつ回復するよ";
-    player.sendMessage(
-      `${PREFIX} ${name} のなつき度が ${heartsBar(level)} ${levelMessage}`
-    );
+      hearts === 1
+        ? "♥1 ともだち！ スニーク＋手袋のメニューで 名前を変えられるよ"
+        : hearts === 2
+          ? "♥2 おれいずき！ なでると 10分に1回 おれいをくれるよ"
+          : "♥3 なかよし！ おれいが5分に1回になって、そばにいると 体力が回復するよ";
+    player.sendMessage(`${PREFIX} ${name} のなつき度が ${levelMessage}`);
   }
 
-  if (level >= 4) {
-    maybeGiveGift(player, target, species, level);
+  if (hearts >= 2) {
+    maybeGiveGift(player, target, species, hearts);
   }
 }
 
@@ -244,62 +257,22 @@ function openRenameForm(player: Player, entity: Entity, species: Species): void 
     .catch(() => {});
 }
 
-function toggleFollow(player: Player, entity: Entity, species: Species, level: number): void {
-  const name = formatName(entity, species);
-  if (level < 3) {
-    player.sendMessage(`${PREFIX} ${name} は まだ ついてきてくれないみたい。なつき度♥3まで仲良くなろう！`);
-    return;
-  }
-  const following =
-    entity.getDynamicProperty(DP_FOLLOW) === true &&
-    entity.getDynamicProperty(DP_OWNER) === player.id;
-
-  if (following) {
-    entity.setDynamicProperty(DP_FOLLOW, false);
-    entity.setDynamicProperty(DP_OWNER, undefined);
-    player.sendMessage(`${PREFIX} ${name} は そこで待つことにした。`);
-    return;
-  }
-
-  entity.setDynamicProperty(DP_FOLLOW, true);
-  entity.setDynamicProperty(DP_OWNER, player.id);
-  player.sendMessage(`${PREFIX} ${name} は ついてくるようになった！`);
-  try {
-    entity.lookAt(player.getHeadLocation());
-    entity.dimension.spawnParticle("minecraft:heart_particle", {
-      x: entity.location.x,
-      y: entity.location.y + 1.0,
-      z: entity.location.z,
-    });
-    player.playSound("random.pop", { volume: 0.5, pitch: 1.2 });
-  } catch {
-    // 演出の失敗は無視します。
-  }
-}
-
 function openAnimalMenu(player: Player, entity: Entity): void {
   if (!entity.isValid) return;
   const species = SPECIES.get(entity.typeId);
   if (!species) return;
 
-  const points = getNumber(entity, DP_POINTS);
-  const level = levelForPoints(points);
-  const following =
-    entity.getDynamicProperty(DP_FOLLOW) === true &&
-    entity.getDynamicProperty(DP_OWNER) === player.id;
-  const canFollow = level >= 3;
+  const { hearts } = settleDailyHearts(entity, world.getDay());
   const giftText =
-    level >= MAX_LEVEL ? "5分ごと" : level >= 4 ? "10分ごと" : "♥4で解禁";
+    hearts >= 3 ? "5分ごと（体力回復つき）" : hearts === 2 ? "10分ごと" : "♥2で解禁";
   const form = new ActionFormData()
     .title("なでなでメニュー")
     .body(
-      `${formatName(entity, species)}  ${heartsBar(level)} ${levelTitle(level)}\n` +
-        `ついてくる: ${canFollow ? (following ? "§aON" : "§7OFF") : "§8♥3で解禁"}\n` +
-        `おれい: ${level >= 4 ? `§a${giftText}` : "§8♥4で解禁"}`
+      `${formatName(entity, species)}  ${heartsBar(hearts)} ${levelTitle(hearts)}\n` +
+        `おれい: ${hearts >= 2 ? `§a${giftText}` : `§8${giftText}`}`
     )
     .button("なでる")
     .button("名前を変える")
-    .button(canFollow ? (following ? "そこで待つ" : "ついてくる") : "ついてくる（♥3で解禁）")
     .button("閉じる");
 
   form
@@ -313,76 +286,33 @@ function openAnimalMenu(player: Player, entity: Entity): void {
       if (response.selection === 0) {
         petAnimal(player, entity);
       } else if (response.selection === 1) {
-        if (level < 1) {
+        const currentHearts = getHearts(entity);
+        if (currentHearts < 1) {
           player.sendMessage(`${PREFIX} まずは なでて ともだちになろう！`);
         } else {
           openRenameForm(player, entity, species);
         }
-      } else if (response.selection === 2) {
-        toggleFollow(player, entity, species, level);
       }
     })
     .catch(() => {});
 }
 
-function updateFollowers(): void {
+function updateDailyStates(): void {
+  const today = world.getDay();
   for (const player of world.getPlayers()) {
     if (!player.isValid) continue;
-    const pLoc = player.location;
     let nearby: Entity[];
     try {
       nearby = player.dimension.getEntities({
-        location: pLoc,
-        maxDistance: FOLLOW_OWNER_RADIUS,
+        location: player.location,
+        maxDistance: 32,
       });
     } catch {
       continue;
     }
     for (const entity of nearby) {
       if (!entity.isValid || !SPECIES.has(entity.typeId)) continue;
-      if (entity.getDynamicProperty(DP_FOLLOW) !== true) continue;
-      if (entity.getDynamicProperty(DP_OWNER) !== player.id) continue;
-
-      const loc = entity.location;
-      const dx = pLoc.x - loc.x;
-      const dz = pLoc.z - loc.z;
-      const dy = pLoc.y - loc.y;
-      const dist = Math.hypot(dx, dz);
-      if (dist <= FOLLOW_STOP_DISTANCE && Math.abs(dy) < 3) continue;
-
-      if (dist > FOLLOW_TELEPORT_DISTANCE || Math.abs(dy) > 4) {
-        if (!player.isOnGround) continue;
-        const dir = player.getViewDirection();
-        const horizontal = Math.hypot(dir.x, dir.z) || 1;
-        const bx = pLoc.x - (dir.x / horizontal) * 2.2;
-        const bz = pLoc.z - (dir.z / horizontal) * 2.2;
-        try {
-          entity.teleport({ x: bx, y: pLoc.y, z: bz });
-          entity.lookAt(pLoc);
-          player.dimension.spawnParticle("minecraft:heart_particle", {
-            x: bx,
-            y: pLoc.y + 1.0,
-            z: bz,
-          });
-        } catch {
-          // テレポートに失敗しても続行します。
-        }
-        continue;
-      }
-
-      try {
-        if (!entity.isOnGround) continue;
-        const horizontal = Math.hypot(dx, dz) || 1;
-        const strength = Math.min(0.22, 0.06 + dist * 0.012);
-        entity.applyImpulse({
-          x: (dx / horizontal) * strength,
-          y: 0.1,
-          z: (dz / horizontal) * strength,
-        });
-        entity.lookAt({ x: pLoc.x, y: player.getHeadLocation().y, z: pLoc.z });
-      } catch {
-        // 移動に失敗しても続行します。
-      }
+      settleDailyHearts(entity, today);
     }
   }
 }
@@ -399,14 +329,17 @@ function updateFriendAura(): void {
     let hasBestFriend = false;
     for (const entity of nearby) {
       if (!entity.isValid || !SPECIES.has(entity.typeId)) continue;
-      if (levelForPoints(getNumber(entity, DP_POINTS)) >= MAX_LEVEL) {
+      if (getHearts(entity) >= MAX_LEVEL) {
         hasBestFriend = true;
         break;
       }
     }
     if (hasBestFriend) {
       try {
-        player.addEffect("minecraft:regeneration", 80, { amplifier: 0, showParticles: false });
+        player.addEffect("minecraft:regeneration", 80, {
+          amplifier: 0,
+          showParticles: false,
+        });
       } catch {
         // 効果付与に失敗しても続行します。
       }
@@ -483,7 +416,7 @@ world.afterEvents.worldLoad.subscribe(() => {
   console.log("[petting-animals] loaded");
 });
 
-system.runInterval(updateFollowers, 10);
+system.runInterval(updateDailyStates, 100);
 system.runInterval(updateFriendAura, 40);
 
 system.beforeEvents.startup.subscribe(({ itemComponentRegistry }) => {

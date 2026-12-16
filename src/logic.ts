@@ -1,11 +1,9 @@
 export const GLOVE_ID = "petting_animals:petting_glove";
 
-export const MAX_LEVEL = 5;
-export const LEVEL_THRESHOLDS = [0, 1, 3, 6, 10, 15] as const;
+export const MAX_LEVEL = 3;
 export const PET_COOLDOWN_TICKS = 15;
-export const AFFECTION_COOLDOWN_TICKS = 20 * 15;
-export const GIFT_COOLDOWN_LEVEL4_TICKS = 20 * 60 * 10;
-export const GIFT_COOLDOWN_LEVEL5_TICKS = 20 * 60 * 5;
+export const GIFT_COOLDOWN_LEVEL2_TICKS = 20 * 60 * 10;
+export const GIFT_COOLDOWN_LEVEL3_TICKS = 20 * 60 * 5;
 
 export interface Gift {
   id: string;
@@ -44,50 +42,66 @@ export const SPECIES: ReadonlyMap<string, Species> = new Map<string, Species>([
   ["minecraft:sniffer", { name: "スニッファー", gifts: [{ id: "minecraft:torchflower_seeds", label: "トーチフラワーの種" }] }],
 ]);
 
-export function levelForPoints(points: number): number {
-  let level = 0;
-  for (let i = 1; i < LEVEL_THRESHOLDS.length; i++) {
-    const threshold = LEVEL_THRESHOLDS[i];
-    if (threshold !== undefined && points >= threshold) level = i;
-  }
-  return level;
-}
-
-export function nextLevelPoints(level: number): number | null {
-  if (level >= MAX_LEVEL) return null;
-  return LEVEL_THRESHOLDS[level + 1] ?? null;
+export function clampHearts(hearts: number): number {
+  if (!Number.isFinite(hearts)) return 0;
+  return Math.max(0, Math.min(MAX_LEVEL, Math.floor(hearts)));
 }
 
 export function heartsBar(level: number): string {
-  const filled = Math.max(0, Math.min(MAX_LEVEL, level));
-  return `§c${"♥".repeat(filled)}§7${"♡".repeat(MAX_LEVEL - filled)}`;
-}
-
-export function progressText(points: number, level: number): string {
-  const next = nextLevelPoints(level);
-  if (next === null) return "§dなかよし！";
-  return `§7あと${Math.max(1, next - points)}回`;
+  const value = clampHearts(level);
+  return `§c${"♥".repeat(value)}§7${"♡".repeat(MAX_LEVEL - value)}`;
 }
 
 export function levelTitle(level: number): string {
-  switch (level) {
-    case 0:
-      return "はじめまして";
+  switch (clampHearts(level)) {
     case 1:
       return "ともだち";
     case 2:
-      return "ごきげん";
-    case 3:
-      return "おともだち";
-    case 4:
       return "おれいずき";
-    default:
+    case 3:
       return "なかよし";
+    default:
+      return "はじめまして";
   }
 }
 
 export function giftCooldownForLevel(level: number): number | null {
-  if (level >= MAX_LEVEL) return GIFT_COOLDOWN_LEVEL5_TICKS;
-  if (level >= 4) return GIFT_COOLDOWN_LEVEL4_TICKS;
+  const value = clampHearts(level);
+  if (value >= 3) return GIFT_COOLDOWN_LEVEL3_TICKS;
+  if (value === 2) return GIFT_COOLDOWN_LEVEL2_TICKS;
   return null;
+}
+
+export interface DailyHeartsResult {
+  hearts: number;
+  decayed: number;
+  lastEvalDay: number;
+}
+
+/**
+ * マイクラの1日単位でハートを精算します。
+ * lastEvalDay から today の前日まで、なでられなかった日を1日につき♥1つ減らします。
+ */
+export function applyDailyHearts(
+  hearts: number,
+  lastCareDay: number | undefined,
+  lastEvalDay: number | undefined,
+  today: number
+): DailyHeartsResult {
+  let current = clampHearts(hearts);
+  if (lastEvalDay === undefined) {
+    return { hearts: current, decayed: 0, lastEvalDay: today };
+  }
+  let decayed = 0;
+  if (today > lastEvalDay) {
+    const lastCare = lastCareDay ?? -1;
+    let missed = 0;
+    for (let day = lastEvalDay; day < today; day++) {
+      if (lastCare !== day) missed += 1;
+    }
+    const next = Math.max(0, current - missed);
+    decayed = current - next;
+    current = next;
+  }
+  return { hearts: current, decayed, lastEvalDay: today };
 }

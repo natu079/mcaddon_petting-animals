@@ -2,18 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MinecraftEntityTypes, MinecraftItemTypes } from "@minecraft/vanilla-data";
 import {
-  AFFECTION_COOLDOWN_TICKS,
-  GIFT_COOLDOWN_LEVEL4_TICKS,
-  GIFT_COOLDOWN_LEVEL5_TICKS,
-  LEVEL_THRESHOLDS,
+  GIFT_COOLDOWN_LEVEL2_TICKS,
+  GIFT_COOLDOWN_LEVEL3_TICKS,
   MAX_LEVEL,
   SPECIES,
+  applyDailyHearts,
+  clampHearts,
   giftCooldownForLevel,
   heartsBar,
-  levelForPoints,
   levelTitle,
-  nextLevelPoints,
-  progressText,
 } from "../src/logic";
 
 const entityIds = new Set<string>(Object.values(MinecraftEntityTypes));
@@ -36,31 +33,14 @@ test("すべての贈り物アイテムが Bedrock に存在する", () => {
   }
 });
 
-test("なつき度のしきい値", () => {
-  assert.equal(levelForPoints(0), 0);
-  assert.equal(levelForPoints(1), 1);
-  assert.equal(levelForPoints(2), 1);
-  assert.equal(levelForPoints(3), 2);
-  assert.equal(levelForPoints(5), 2);
-  assert.equal(levelForPoints(6), 3);
-  assert.equal(levelForPoints(9), 3);
-  assert.equal(levelForPoints(10), 4);
-  assert.equal(levelForPoints(14), 4);
-  assert.equal(levelForPoints(15), 5);
-  assert.equal(levelForPoints(99), MAX_LEVEL);
-});
-
-test("しきい値は単調増加する", () => {
-  for (let i = 1; i < LEVEL_THRESHOLDS.length; i++) {
-    assert.ok(LEVEL_THRESHOLDS[i]! > LEVEL_THRESHOLDS[i - 1]!);
-  }
-});
-
-test("次のレベルまでのポイント", () => {
-  assert.equal(nextLevelPoints(0), 1);
-  assert.equal(nextLevelPoints(1), 3);
-  assert.equal(nextLevelPoints(4), 15);
-  assert.equal(nextLevelPoints(5), null);
+test("ハートの範囲は 0〜3", () => {
+  assert.equal(MAX_LEVEL, 3);
+  assert.equal(clampHearts(-1), 0);
+  assert.equal(clampHearts(0), 0);
+  assert.equal(clampHearts(2), 2);
+  assert.equal(clampHearts(3), 3);
+  assert.equal(clampHearts(99), 3);
+  assert.equal(clampHearts(Number.NaN), 0);
 });
 
 test("ハート表示", () => {
@@ -71,27 +51,46 @@ test("ハート表示", () => {
   }
 });
 
-test("進捗テキスト", () => {
-  assert.equal(progressText(1, 1), "§7あと2回");
-  assert.equal(progressText(15, 5), "§dなかよし！");
-});
-
-test("なつき度アップのクールダウン", () => {
-  assert.equal(AFFECTION_COOLDOWN_TICKS, 20 * 15);
-});
-
-test("お礼のクールダウンは ♥4 と ♥5 で変わる", () => {
-  assert.equal(giftCooldownForLevel(3), null);
-  assert.equal(giftCooldownForLevel(4), GIFT_COOLDOWN_LEVEL4_TICKS);
-  assert.equal(giftCooldownForLevel(5), GIFT_COOLDOWN_LEVEL5_TICKS);
-  assert.ok(GIFT_COOLDOWN_LEVEL5_TICKS < GIFT_COOLDOWN_LEVEL4_TICKS);
-});
-
 test("ハートごとの呼び名", () => {
   assert.equal(levelTitle(0), "はじめまして");
   assert.equal(levelTitle(1), "ともだち");
-  assert.equal(levelTitle(2), "ごきげん");
-  assert.equal(levelTitle(3), "おともだち");
-  assert.equal(levelTitle(4), "おれいずき");
-  assert.equal(levelTitle(5), "なかよし");
+  assert.equal(levelTitle(2), "おれいずき");
+  assert.equal(levelTitle(3), "なかよし");
+});
+
+test("お礼のクールダウンは ♥2 で10分、♥3 で5分", () => {
+  assert.equal(giftCooldownForLevel(0), null);
+  assert.equal(giftCooldownForLevel(1), null);
+  assert.equal(giftCooldownForLevel(2), GIFT_COOLDOWN_LEVEL2_TICKS);
+  assert.equal(giftCooldownForLevel(3), GIFT_COOLDOWN_LEVEL3_TICKS);
+  assert.equal(GIFT_COOLDOWN_LEVEL2_TICKS, 20 * 60 * 10);
+  assert.equal(GIFT_COOLDOWN_LEVEL3_TICKS, 20 * 60 * 5);
+});
+
+test("初めて見る動物は評価日の初期化だけ", () => {
+  const result = applyDailyHearts(0, undefined, undefined, 10);
+  assert.deepEqual(result, { hearts: 0, decayed: 0, lastEvalDay: 10 });
+});
+
+test("同じ日になでた場合は減らない", () => {
+  const result = applyDailyHearts(2, 10, 10, 11);
+  assert.deepEqual(result, { hearts: 2, decayed: 0, lastEvalDay: 11 });
+});
+
+test("1日なでないとハートが1つ減る", () => {
+  const result = applyDailyHearts(3, 9, 9, 11);
+  assert.deepEqual(result, { hearts: 2, decayed: 1, lastEvalDay: 11 });
+});
+
+test("複数日なでないとその分減り、0未満にはならない", () => {
+  assert.deepEqual(applyDailyHearts(3, 5, 5, 8), {
+    hearts: 1,
+    decayed: 2,
+    lastEvalDay: 8,
+  });
+  assert.deepEqual(applyDailyHearts(1, 5, 5, 9), {
+    hearts: 0,
+    decayed: 1,
+    lastEvalDay: 9,
+  });
 });
