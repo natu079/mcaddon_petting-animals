@@ -2,6 +2,7 @@ import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import {
   Dimension,
   Entity,
+  EntityDamageCause,
   ItemStack,
   Player,
   Vector3,
@@ -259,17 +260,123 @@ function openBook(player: Player): void {
     .catch(() => {});
 }
 
+const itemUseAt = new Map<string, number>();
+
+function getHeldItemId(player: Player): string | undefined {
+  try {
+    const inventory = player.getComponent("minecraft:inventory");
+    const container = inventory?.container;
+    if (!container) return undefined;
+    return container.getItem(player.selectedSlotIndex)?.typeId;
+  } catch {
+    return undefined;
+  }
+}
+
+function findTargetAnimal(player: Player): Entity | undefined {
+  const origin = player.location;
+  const eye = player.getHeadLocation();
+  const view = player.getViewDirection();
+  const candidates = player.dimension
+    .getEntities({ location: origin, maxDistance: 5.5 })
+    .filter((entity) => entity.isValid && SPECIES.has(entity.typeId));
+
+  let best: Entity | undefined;
+  let bestScore = -Infinity;
+  for (const entity of candidates) {
+    const loc = entity.location;
+    const dx = loc.x - eye.x;
+    const dy = loc.y + 0.5 - eye.y;
+    const dz = loc.z - eye.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 0.01 || dist > 5.0) continue;
+    const dot = (dx * view.x + dy * view.y + dz * view.z) / dist;
+    if (dot < 0.15) continue;
+    const score = dot * 2 - dist * 0.15;
+    if (score > bestScore) {
+      bestScore = score;
+      best = entity;
+    }
+  }
+  return best;
+}
+
+function handleItemUse(player: Player, itemId: string | undefined): void {
+  if (itemId !== GLOVE_ID && itemId !== BOOK_ID) return;
+  const now = system.currentTick;
+  const last = itemUseAt.get(player.id);
+  if (last !== undefined && now - last < 4) return;
+  itemUseAt.set(player.id, now);
+
+  if (itemId === BOOK_ID) {
+    openBook(player);
+    return;
+  }
+
+  const target = findTargetAnimal(player);
+  if (target) {
+    petAnimal(player, target);
+  } else {
+    player.onScreenDisplay.setActionBar(`${PREFIX} なでたい動物に ねらいを合わせて つかってね`);
+  }
+}
+
 world.afterEvents.worldLoad.subscribe(() => {
   console.log("[petting-animals] loaded");
 });
 
+system.beforeEvents.startup.subscribe(({ itemComponentRegistry }) => {
+  itemComponentRegistry.registerCustomComponent("petting_animals:petting_items", {
+    onBeforeDurabilityDamage: (event) => {
+      // 手袋とノートは何度使っても壊れないようにします。
+      event.durabilityDamage = 0;
+    },
+    onUse: (event) => {
+      handleItemUse(event.source, event.itemStack?.typeId);
+    },
+    onHitEntity: (event) => {
+      const attacker = event.attackingEntity;
+      const target = event.hitEntity;
+      if (!(attacker instanceof Player) || !target.isValid) return;
+      if (!SPECIES.has(target.typeId)) return;
+      if (event.itemStack?.typeId === GLOVE_ID) {
+        system.run(() => {
+          if (target.isValid) petAnimal(attacker, target);
+        });
+      } else if (event.itemStack?.typeId === BOOK_ID) {
+        system.run(() => handleItemUse(attacker, BOOK_ID));
+      }
+    },
+  });
+});
+
+world.beforeEvents.entityHurt.subscribe((event) => {
+  if (event.damageSource.cause !== EntityDamageCause.entityAttack) return;
+  const attacker = event.damageSource.damagingEntity;
+  const target = event.hurtEntity;
+  if (!(attacker instanceof Player) || !target.isValid || !SPECIES.has(target.typeId)) return;
+  const heldId = getHeldItemId(attacker);
+  if (heldId !== GLOVE_ID && heldId !== BOOK_ID) return;
+
+  event.cancel = true;
+  if (heldId === GLOVE_ID) {
+    system.run(() => {
+      if (target.isValid) petAnimal(attacker, target);
+    });
+  } else {
+    system.run(() => handleItemUse(attacker, BOOK_ID));
+  }
+});
+
 world.afterEvents.playerInteractWithEntity.subscribe((event) => {
   const itemId = event.beforeItemStack?.typeId ?? event.itemStack?.typeId;
-  if (itemId !== GLOVE_ID) return;
-  petAnimal(event.player, event.target);
+  if (itemId === GLOVE_ID) {
+    petAnimal(event.player, event.target);
+  } else if (itemId === BOOK_ID) {
+    handleItemUse(event.player, BOOK_ID);
+  }
 });
 
 world.afterEvents.itemUse.subscribe((event) => {
-  if (event.itemStack.typeId !== BOOK_ID) return;
-  openBook(event.source);
+  handleItemUse(event.source, event.itemStack?.typeId);
 });

@@ -16,7 +16,10 @@
       "minecraft:use_modifiers": {
         "use_duration": 0.05,
         "movement_modifier": 1.0
-      }
+      },
+      "minecraft:custom_components": [
+        "petting_animals:petting_items"
+      ]
     }
   }
 }
