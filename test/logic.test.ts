@@ -25,10 +25,12 @@ test("すべての対象動物が Bedrock に存在する", () => {
 test("すべての贈り物アイテムが Bedrock に存在する", () => {
   for (const [id, species] of SPECIES) {
     assert.ok(species.name.length > 0, `empty name: ${id}`);
+    assert.ok(species.nameEn.length > 0, `empty nameEn: ${id}`);
     assert.ok(species.gifts.length > 0, `no gifts: ${id}`);
     for (const gift of species.gifts) {
       assert.ok(itemIds.has(gift.id), `unknown item: ${id} -> ${gift.id}`);
       assert.ok(gift.label.length > 0, `empty gift label: ${id} -> ${gift.id}`);
+      assert.ok(gift.labelEn.length > 0, `empty gift labelEn: ${id} -> ${gift.id}`);
     }
   }
 });
@@ -51,11 +53,15 @@ test("ハート表示", () => {
   }
 });
 
-test("ハートごとの呼び名", () => {
+test("ハートごとの呼び名（日本語・英語）", () => {
   assert.equal(levelTitle(0), "はじめまして");
   assert.equal(levelTitle(1), "ともだち");
   assert.equal(levelTitle(2), "おれいずき");
   assert.equal(levelTitle(3), "なかよし");
+  assert.equal(levelTitle(0, "en"), "Stranger");
+  assert.equal(levelTitle(1, "en"), "Friend");
+  assert.equal(levelTitle(2, "en"), "Gift-Giver");
+  assert.equal(levelTitle(3, "en"), "Best Friend");
 });
 
 test("お礼のクールダウンは ♥2 で10分、♥3 で5分", () => {

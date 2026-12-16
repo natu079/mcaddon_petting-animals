@@ -11,6 +11,7 @@ import {
 } from "@minecraft/server";
 import {
   GLOVE_ID,
+  Lang,
   MAX_LEVEL,
   PET_COOLDOWN_TICKS,
   SPECIES,
@@ -22,12 +23,23 @@ import {
   levelTitle,
 } from "./logic";
 
-const PREFIX = "§d[なでなで]§r";
 const DP_HEARTS = "petting_animals:hearts";
 const DP_LAST_CARE_DAY = "petting_animals:last_care_day";
 const DP_LAST_EVAL_DAY = "petting_animals:last_eval_day";
 const DP_LAST_PET = "petting_animals:last_pet";
 const DP_LAST_GIFT = "petting_animals:last_gift";
+
+function langOf(player: Player): Lang {
+  try {
+    return player.clientSystemInfo.locale.toLowerCase().startsWith("ja") ? "ja" : "en";
+  } catch {
+    return "en";
+  }
+}
+
+function prefixOf(lang: Lang): string {
+  return lang === "en" ? "§d[Petting]§r" : "§d[なでなで]§r";
+}
 
 function getNumber(entity: Entity, key: string): number {
   const value = entity.getDynamicProperty(key);
@@ -48,9 +60,11 @@ function getHearts(entity: Entity): number {
   return clampHearts(getNumber(entity, DP_HEARTS));
 }
 
-function formatName(entity: Entity, species: Species): string {
+function formatName(entity: Entity, species: Species, lang: Lang): string {
   const custom = entity.nameTag?.trim();
-  return custom ? `${species.name}「§f${custom}§r」` : species.name;
+  const base = lang === "en" ? species.nameEn : species.name;
+  if (!custom) return base;
+  return lang === "en" ? `${base} "§f${custom}§r"` : `${base}「§f${custom}§r」`;
 }
 
 function spawnHearts(dimension: Dimension, location: Vector3, count: number): void {
@@ -128,9 +142,16 @@ function maybeGiveGift(player: Player, target: Entity, species: Species, hearts:
   } catch {
     // 演出の失敗は無視します。
   }
-  player.sendMessage(
-    `${PREFIX} ${formatName(target, species)} から おれいをもらったよ: §f${gift.label}§r`
-  );
+
+  const lang = langOf(player);
+  const prefix = prefixOf(lang);
+  const name = formatName(target, species, lang);
+  const label = lang === "en" ? gift.labelEn : gift.label;
+  if (lang === "en") {
+    player.sendMessage(`${prefix} ${name} gave you a thank-you gift: §f${label}§r`);
+  } else {
+    player.sendMessage(`${prefix} ${name} から おれいをもらったよ: §f${label}§r`);
+  }
 }
 
 function petAnimal(player: Player, target: Entity): void {
@@ -144,7 +165,9 @@ function petAnimal(player: Player, target: Entity): void {
 
   const head = target.getHeadLocation();
   const dimension = target.dimension;
-  const name = formatName(target, species);
+  const lang = langOf(player);
+  const prefix = prefixOf(lang);
+  const name = formatName(target, species, lang);
 
   try {
     target.lookAt(player.getHeadLocation());
@@ -167,8 +190,11 @@ function petAnimal(player: Player, target: Entity): void {
     } catch {
       // 無視します。
     }
+    const bar = heartsBar(hearts);
     player.onScreenDisplay.setActionBar(
-      `${PREFIX} ${name} ${heartsBar(hearts)} §7今日はもうなでたよ。あしたまたなでてね`
+      lang === "en"
+        ? `${prefix} ${name} ${bar} §7Already petted today. Come back tomorrow!`
+        : `${prefix} ${name} ${bar} §7今日はもうなでたよ。あしたまたなでてね`
     );
     return;
   }
@@ -190,19 +216,28 @@ function petAnimal(player: Player, target: Entity): void {
     // 効果音が鳴らなくても続行します。
   }
 
-  player.onScreenDisplay.setActionBar(
-    `${PREFIX} ${name} ${heartsBar(hearts)} ${levelTitle(hearts)}`
-  );
+  const bar = heartsBar(hearts);
+  const title = levelTitle(hearts, lang);
+  player.onScreenDisplay.setActionBar(`${prefix} ${name} ${bar} ${title}`);
 
   if (settled.decayed > 0) {
-    player.sendMessage(
-      `${PREFIX} ${name} は なでない日がつづいて ♥が${settled.decayed}つ 下がっていたみたい…`
-    );
+    if (lang === "en") {
+      const unit = settled.decayed > 1 ? "hearts" : "heart";
+      player.sendMessage(
+        `${prefix} ${name} lost ${settled.decayed} ${unit} while you were away...`
+      );
+    } else {
+      player.sendMessage(
+        `${prefix} ${name} は なでない日がつづいて ♥が${settled.decayed}つ 下がっていたみたい…`
+      );
+    }
   }
 
   if (hearts === 1 && oldHearts === 0) {
     player.sendMessage(
-      `${PREFIX} スニークしながら手袋でタップすると、名前を変えられるよ`
+      lang === "en"
+        ? `${prefix} Sneak + tap with the glove to open the menu and give them a name.`
+        : `${prefix} スニークしながら手袋でタップすると、名前を変えられるよ`
     );
   }
 
@@ -212,13 +247,23 @@ function petAnimal(player: Player, target: Entity): void {
     } catch {
       // 無視します。
     }
-    const levelMessage =
-      hearts === 1
-        ? "♥1 ともだち！ スニーク＋手袋のメニューで 名前を変えられるよ"
-        : hearts === 2
-          ? "♥2 おれいずき！ なでると 10分に1回 おれいをくれるよ"
-          : "♥3 なかよし！ おれいが5分に1回になって、そばにいると 体力が回復するよ";
-    player.sendMessage(`${PREFIX} ${name} のなつき度が ${levelMessage}`);
+    if (lang === "en") {
+      const levelMessage =
+        hearts === 1
+          ? "♥1 Friend! Sneak + use the glove to open the menu and give them a name."
+          : hearts === 2
+            ? "♥2 Gift-Giver! Petting now gives a gift every 10 minutes."
+            : "♥3 Best Friend! Gifts now come every 5 minutes, and you slowly heal while nearby.";
+      player.sendMessage(`${prefix} ${name} reached ${levelMessage}`);
+    } else {
+      const levelMessage =
+        hearts === 1
+          ? "♥1 ともだち！ スニーク＋手袋のメニューで 名前を変えられるよ"
+          : hearts === 2
+            ? "♥2 おれいずき！ なでると 10分に1回 おれいをくれるよ"
+            : "♥3 なかよし！ おれいが5分に1回になって、そばにいると 体力が回復するよ";
+      player.sendMessage(`${prefix} ${name} のなつき度が ${levelMessage}`);
+    }
   }
 
   if (hearts >= 2) {
@@ -227,26 +272,41 @@ function petAnimal(player: Player, target: Entity): void {
 }
 
 function openRenameForm(player: Player, entity: Entity, species: Species): void {
+  const lang = langOf(player);
+  const prefix = prefixOf(lang);
   const current = entity.nameTag ?? "";
   const form = new ModalFormData()
-    .title("名前をつける")
-    .textField("名前（24文字まで）", "例: ミケ", { defaultValue: current })
-    .submitButton("保存");
+    .title(lang === "en" ? "Name your friend" : "名前をつける")
+    .textField(
+      lang === "en" ? "Name (up to 24 chars)" : "名前（24文字まで）",
+      lang === "en" ? "e.g. Mochi" : "例: ミケ",
+      { defaultValue: current }
+    )
+    .submitButton(lang === "en" ? "Save" : "保存");
 
   form
     .show(player)
     .then((response) => {
       if (response.canceled || !response.formValues) return;
       if (!entity.isValid) {
-        player.sendMessage(`${PREFIX} その子は もういないみたい。`);
+        player.sendMessage(`${prefix} ${lang === "en" ? "They're not here anymore." : "その子は もういないみたい。"}`);
         return;
       }
       const nextName = String(response.formValues[0] ?? "").trim().slice(0, 24);
       entity.nameTag = nextName;
+      const speciesName = lang === "en" ? species.nameEn : species.name;
       if (nextName) {
-        player.sendMessage(`${PREFIX} ${species.name} の名前を「§f${nextName}§r」にしたよ。`);
+        player.sendMessage(
+          lang === "en"
+            ? `${prefix} ${speciesName} is now named "§f${nextName}§r".`
+            : `${prefix} ${speciesName} の名前を「§f${nextName}§r」にしたよ。`
+        );
       } else {
-        player.sendMessage(`${PREFIX} ${species.name} の名前を消したよ。`);
+        player.sendMessage(
+          lang === "en"
+            ? `${prefix} Cleared the name for ${speciesName}.`
+            : `${prefix} ${speciesName} の名前を消したよ。`
+        );
       }
       try {
         player.playSound("random.click", { volume: 0.5 });
@@ -262,25 +322,38 @@ function openAnimalMenu(player: Player, entity: Entity): void {
   const species = SPECIES.get(entity.typeId);
   if (!species) return;
 
+  const lang = langOf(player);
+  const prefix = prefixOf(lang);
   const { hearts } = settleDailyHearts(entity, world.getDay());
   const giftText =
-    hearts >= 3 ? "5分ごと（体力回復つき）" : hearts === 2 ? "10分ごと" : "♥2で解禁";
+    lang === "en"
+      ? hearts >= 3
+        ? "every 5 min (heals nearby)"
+        : hearts === 2
+          ? "every 10 min"
+          : "unlocks at ♥2"
+      : hearts >= 3
+        ? "5分ごと（体力回復つき）"
+        : hearts === 2
+          ? "10分ごと"
+          : "♥2で解禁";
+  const giftLabel = lang === "en" ? "Gift" : "おれい";
   const form = new ActionFormData()
-    .title("なでなでメニュー")
+    .title(lang === "en" ? "Petting Menu" : "なでなでメニュー")
     .body(
-      `${formatName(entity, species)}  ${heartsBar(hearts)} ${levelTitle(hearts)}\n` +
-        `おれい: ${hearts >= 2 ? `§a${giftText}` : `§8${giftText}`}`
+      `${formatName(entity, species, lang)}  ${heartsBar(hearts)} ${levelTitle(hearts, lang)}\n` +
+        `${giftLabel}: ${hearts >= 2 ? `§a${giftText}` : `§8${giftText}`}`
     )
-    .button("なでる")
-    .button("名前を変える")
-    .button("閉じる");
+    .button(lang === "en" ? "Pet" : "なでる")
+    .button(lang === "en" ? "Rename" : "名前を変える")
+    .button(lang === "en" ? "Close" : "閉じる");
 
   form
     .show(player)
     .then((response) => {
       if (response.canceled || response.selection === undefined) return;
       if (!entity.isValid) {
-        player.sendMessage(`${PREFIX} その子は もういないみたい。`);
+        player.sendMessage(`${prefix} ${lang === "en" ? "They're not here anymore." : "その子は もういないみたい。"}`);
         return;
       }
       if (response.selection === 0) {
@@ -288,7 +361,9 @@ function openAnimalMenu(player: Player, entity: Entity): void {
       } else if (response.selection === 1) {
         const currentHearts = getHearts(entity);
         if (currentHearts < 1) {
-          player.sendMessage(`${PREFIX} まずは なでて ともだちになろう！`);
+          player.sendMessage(
+            `${prefix} ${lang === "en" ? "Pet them first to become friends!" : "まずは なでて ともだちになろう！"}`
+          );
         } else {
           openRenameForm(player, entity, species);
         }
@@ -408,7 +483,12 @@ function handleGloveUse(player: Player): void {
   if (target) {
     useGloveOnAnimal(player, target);
   } else {
-    player.onScreenDisplay.setActionBar(`${PREFIX} なでたい動物に ねらいを合わせて つかってね`);
+    const lang = langOf(player);
+    player.onScreenDisplay.setActionBar(
+      lang === "en"
+        ? `${prefixOf(lang)} Look at an animal and use the glove.`
+        : `${prefixOf(lang)} なでたい動物に ねらいを合わせて つかってね`
+    );
   }
 }
 
