@@ -1,5 +1,4 @@
 export const GLOVE_ID = "petting_animals:petting_glove";
-export const BOOK_ID = "petting_animals:friend_book";
 
 export const MAX_LEVEL = 5;
 export const LEVEL_THRESHOLDS = [0, 1, 3, 6, 10, 15] as const;

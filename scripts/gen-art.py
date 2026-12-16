@@ -228,7 +228,6 @@ def main() -> None:
         glove.putpixel((hx, hy), (255, 107, 139, 255))
     glove.putpixel((6, 6), (255, 183, 204, 255))
     glove.save(ITEMS / "pa_petting_glove.png")
-    from_ascii(BOOK_ROWS, BOOK_PALETTE).save(ITEMS / "pa_friend_book.png")
     print("petting-animals art generated")
 
 

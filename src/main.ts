@@ -10,7 +10,6 @@ import {
   world,
 } from "@minecraft/server";
 import {
-  BOOK_ID,
   GIFT_COOLDOWN_TICKS,
   GLOVE_ID,
   MAX_LEVEL,
@@ -26,7 +25,12 @@ const PREFIX = "§d[なでなで]§r";
 const DP_POINTS = "petting_animals:points";
 const DP_LAST_PET = "petting_animals:last_pet";
 const DP_LAST_GIFT = "petting_animals:last_gift";
-const BOOK_COOLDOWN_TICKS = 5;
+const DP_FOLLOW = "petting_animals:follow";
+const DP_OWNER = "petting_animals:follow_owner";
+
+const FOLLOW_STOP_DISTANCE = 3.2;
+const FOLLOW_TELEPORT_DISTANCE = 12;
+const FOLLOW_OWNER_RADIUS = 32;
 
 function getNumber(entity: Entity, key: string): number {
   const value = entity.getDynamicProperty(key);
@@ -139,6 +143,10 @@ function petAnimal(player: Player, target: Entity): void {
     `${PREFIX} ${name} ${heartsBar(level)} ${progressText(points, level)}`
   );
 
+  if (oldPoints === 0) {
+    player.sendMessage(`${PREFIX} スニークしながら手袋でタップすると、名前や ついてくるを設定できるよ`);
+  }
+
   if (leveledUp) {
     try {
       dimension.playSound("random.levelup", head, { volume: 0.7, pitch: 1.0 });
@@ -158,8 +166,6 @@ function petAnimal(player: Player, target: Entity): void {
     maybeGiveGift(player, target, species);
   }
 }
-
-const bookOpenedAt = new Map<string, number>();
 
 function openRenameForm(player: Player, entity: Entity, species: Species): void {
   const current = entity.nameTag ?? "";
@@ -192,75 +198,153 @@ function openRenameForm(player: Player, entity: Entity, species: Species): void 
     .catch(() => {});
 }
 
-function openBook(player: Player): void {
-  const now = system.currentTick;
-  const lastOpened = bookOpenedAt.get(player.id);
-  if (lastOpened !== undefined && now - lastOpened < BOOK_COOLDOWN_TICKS) return;
-  bookOpenedAt.set(player.id, now);
+function toggleFollow(player: Player, entity: Entity, species: Species): void {
+  const following =
+    entity.getDynamicProperty(DP_FOLLOW) === true &&
+    entity.getDynamicProperty(DP_OWNER) === player.id;
+  const name = formatName(entity, species);
 
-  const origin = player.location;
-  const nearby = player.dimension
-    .getEntities({ location: origin, maxDistance: 24 })
-    .filter(
-      (entity) =>
-        entity.isValid && SPECIES.has(entity.typeId) && getNumber(entity, DP_POINTS) > 0
-    )
-    .sort((a, b) => {
-      const levelDiff =
-        levelForPoints(getNumber(b, DP_POINTS)) - levelForPoints(getNumber(a, DP_POINTS));
-      if (levelDiff !== 0) return levelDiff;
-      const al = a.location;
-      const bl = b.location;
-      const ad = (al.x - origin.x) ** 2 + (al.y - origin.y) ** 2 + (al.z - origin.z) ** 2;
-      const bd = (bl.x - origin.x) ** 2 + (bl.y - origin.y) ** 2 + (bl.z - origin.z) ** 2;
-      return ad - bd;
-    })
-    .slice(0, 14);
-
-  if (nearby.length === 0) {
-    new ActionFormData()
-      .title("なでなでノート")
-      .body("まだ近くに なでた動物がいないみたい。\nなでなで手袋で なでると ここに記録されるよ。")
-      .button("閉じる")
-      .show(player)
-      .catch(() => {});
+  if (following) {
+    entity.setDynamicProperty(DP_FOLLOW, false);
+    entity.setDynamicProperty(DP_OWNER, undefined);
+    player.sendMessage(`${PREFIX} ${name} は そこで待つことにした。`);
     return;
   }
 
-  const form = new ActionFormData()
-    .title("なでなでノート")
-    .body(`なでた動物 ${nearby.length}匹\nタップすると名前を付けられるよ。`);
-  for (const entity of nearby) {
-    const species = SPECIES.get(entity.typeId);
-    if (!species) continue;
-    const level = levelForPoints(getNumber(entity, DP_POINTS));
-    const custom = entity.nameTag?.trim();
-    const label = `${species.name}${custom ? `「${custom}」` : ""}  ${heartsBar(level)}${
-      level >= MAX_LEVEL ? " §dなかよし" : ""
-    }`;
-    form.button(label);
+  entity.setDynamicProperty(DP_FOLLOW, true);
+  entity.setDynamicProperty(DP_OWNER, player.id);
+  player.sendMessage(`${PREFIX} ${name} は ついてくるようになった！`);
+  try {
+    entity.lookAt(player.getHeadLocation());
+    entity.dimension.spawnParticle("minecraft:heart_particle", {
+      x: entity.location.x,
+      y: entity.location.y + 1.0,
+      z: entity.location.z,
+    });
+    player.playSound("random.pop", { volume: 0.5, pitch: 1.2 });
+  } catch {
+    // 演出の失敗は無視します。
   }
-  form.button("閉じる");
+}
+
+function openAnimalMenu(player: Player, entity: Entity): void {
+  if (!entity.isValid) return;
+  const species = SPECIES.get(entity.typeId);
+  if (!species) return;
+
+  const points = getNumber(entity, DP_POINTS);
+  const level = levelForPoints(points);
+  const following =
+    entity.getDynamicProperty(DP_FOLLOW) === true &&
+    entity.getDynamicProperty(DP_OWNER) === player.id;
+  const form = new ActionFormData()
+    .title("なでなでメニュー")
+    .body(
+      `${formatName(entity, species)}  ${heartsBar(level)} ${progressText(points, level)}\n` +
+        `ついてくる: ${following ? "§aON" : "§7OFF"}`
+    )
+    .button("なでる")
+    .button("名前を変える")
+    .button(following ? "そこで待つ" : "ついてくる")
+    .button("閉じる");
 
   form
     .show(player)
     .then((response) => {
       if (response.canceled || response.selection === undefined) return;
-      if (response.selection >= nearby.length) return;
-      const entity = nearby[response.selection];
-      if (!entity) return;
       if (!entity.isValid) {
         player.sendMessage(`${PREFIX} その子は もういないみたい。`);
         return;
       }
-      const species = SPECIES.get(entity.typeId);
-      if (!species) return;
-      openRenameForm(player, entity, species);
+      if (response.selection === 0) {
+        petAnimal(player, entity);
+      } else if (response.selection === 1) {
+        openRenameForm(player, entity, species);
+      } else if (response.selection === 2) {
+        toggleFollow(player, entity, species);
+      }
     })
     .catch(() => {});
 }
 
-const itemUseAt = new Map<string, number>();
+function updateFollowers(): void {
+  for (const player of world.getPlayers()) {
+    if (!player.isValid) continue;
+    const pLoc = player.location;
+    let nearby: Entity[];
+    try {
+      nearby = player.dimension.getEntities({
+        location: pLoc,
+        maxDistance: FOLLOW_OWNER_RADIUS,
+      });
+    } catch {
+      continue;
+    }
+    for (const entity of nearby) {
+      if (!entity.isValid || !SPECIES.has(entity.typeId)) continue;
+      if (entity.getDynamicProperty(DP_FOLLOW) !== true) continue;
+      if (entity.getDynamicProperty(DP_OWNER) !== player.id) continue;
+
+      const loc = entity.location;
+      const dx = pLoc.x - loc.x;
+      const dz = pLoc.z - loc.z;
+      const dy = pLoc.y - loc.y;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= FOLLOW_STOP_DISTANCE && Math.abs(dy) < 3) continue;
+
+      if (dist > FOLLOW_TELEPORT_DISTANCE || Math.abs(dy) > 4) {
+        if (!player.isOnGround) continue;
+        const dir = player.getViewDirection();
+        const horizontal = Math.hypot(dir.x, dir.z) || 1;
+        const bx = pLoc.x - (dir.x / horizontal) * 2.2;
+        const bz = pLoc.z - (dir.z / horizontal) * 2.2;
+        try {
+          entity.teleport({ x: bx, y: pLoc.y, z: bz });
+          entity.lookAt(pLoc);
+          player.dimension.spawnParticle("minecraft:heart_particle", {
+            x: bx,
+            y: pLoc.y + 1.0,
+            z: bz,
+          });
+        } catch {
+          // テレポートに失敗しても続行します。
+        }
+        continue;
+      }
+
+      try {
+        if (!entity.isOnGround) continue;
+        const horizontal = Math.hypot(dx, dz) || 1;
+        const strength = Math.min(0.22, 0.06 + dist * 0.012);
+        entity.applyImpulse({
+          x: (dx / horizontal) * strength,
+          y: 0.1,
+          z: (dz / horizontal) * strength,
+        });
+        entity.lookAt({ x: pLoc.x, y: player.getHeadLocation().y, z: pLoc.z });
+      } catch {
+        // 移動に失敗しても続行します。
+      }
+    }
+  }
+}
+
+const gloveActionAt = new Map<string, number>();
+
+function useGloveOnAnimal(player: Player, target: Entity): void {
+  if (!target.isValid) return;
+  if (!SPECIES.has(target.typeId)) return;
+  const now = system.currentTick;
+  const last = gloveActionAt.get(player.id);
+  if (last !== undefined && now - last < 4) return;
+  gloveActionAt.set(player.id, now);
+
+  if (player.isSneaking) {
+    openAnimalMenu(player, target);
+  } else {
+    petAnimal(player, target);
+  }
+}
 
 function getHeldItemId(player: Player): string | undefined {
   try {
@@ -301,21 +385,10 @@ function findTargetAnimal(player: Player): Entity | undefined {
   return best;
 }
 
-function handleItemUse(player: Player, itemId: string | undefined): void {
-  if (itemId !== GLOVE_ID && itemId !== BOOK_ID) return;
-  const now = system.currentTick;
-  const last = itemUseAt.get(player.id);
-  if (last !== undefined && now - last < 4) return;
-  itemUseAt.set(player.id, now);
-
-  if (itemId === BOOK_ID) {
-    openBook(player);
-    return;
-  }
-
+function handleGloveUse(player: Player): void {
   const target = findTargetAnimal(player);
   if (target) {
-    petAnimal(player, target);
+    useGloveOnAnimal(player, target);
   } else {
     player.onScreenDisplay.setActionBar(`${PREFIX} なでたい動物に ねらいを合わせて つかってね`);
   }
@@ -325,27 +398,25 @@ world.afterEvents.worldLoad.subscribe(() => {
   console.log("[petting-animals] loaded");
 });
 
+system.runInterval(updateFollowers, 10);
+
 system.beforeEvents.startup.subscribe(({ itemComponentRegistry }) => {
   itemComponentRegistry.registerCustomComponent("petting_animals:petting_items", {
     onBeforeDurabilityDamage: (event) => {
-      // 手袋とノートは何度使っても壊れないようにします。
+      // 手袋は何度使っても壊れないようにします。
       event.durabilityDamage = 0;
     },
     onUse: (event) => {
-      handleItemUse(event.source, event.itemStack?.typeId);
+      if (event.itemStack?.typeId === GLOVE_ID) {
+        handleGloveUse(event.source);
+      }
     },
     onHitEntity: (event) => {
       const attacker = event.attackingEntity;
       const target = event.hitEntity;
       if (!(attacker instanceof Player) || !target.isValid) return;
-      if (!SPECIES.has(target.typeId)) return;
-      if (event.itemStack?.typeId === GLOVE_ID) {
-        system.run(() => {
-          if (target.isValid) petAnimal(attacker, target);
-        });
-      } else if (event.itemStack?.typeId === BOOK_ID) {
-        system.run(() => handleItemUse(attacker, BOOK_ID));
-      }
+      if (event.itemStack?.typeId !== GLOVE_ID || !SPECIES.has(target.typeId)) return;
+      system.run(() => useGloveOnAnimal(attacker, target));
     },
   });
 });
@@ -355,28 +426,19 @@ world.beforeEvents.entityHurt.subscribe((event) => {
   const attacker = event.damageSource.damagingEntity;
   const target = event.hurtEntity;
   if (!(attacker instanceof Player) || !target.isValid || !SPECIES.has(target.typeId)) return;
-  const heldId = getHeldItemId(attacker);
-  if (heldId !== GLOVE_ID && heldId !== BOOK_ID) return;
+  if (getHeldItemId(attacker) !== GLOVE_ID) return;
 
   event.cancel = true;
-  if (heldId === GLOVE_ID) {
-    system.run(() => {
-      if (target.isValid) petAnimal(attacker, target);
-    });
-  } else {
-    system.run(() => handleItemUse(attacker, BOOK_ID));
-  }
+  system.run(() => useGloveOnAnimal(attacker, target));
 });
 
 world.afterEvents.playerInteractWithEntity.subscribe((event) => {
   const itemId = event.beforeItemStack?.typeId ?? event.itemStack?.typeId;
-  if (itemId === GLOVE_ID) {
-    petAnimal(event.player, event.target);
-  } else if (itemId === BOOK_ID) {
-    handleItemUse(event.player, BOOK_ID);
-  }
+  if (itemId !== GLOVE_ID) return;
+  useGloveOnAnimal(event.player, event.target);
 });
 
 world.afterEvents.itemUse.subscribe((event) => {
-  handleItemUse(event.source, event.itemStack?.typeId);
+  if (event.itemStack?.typeId !== GLOVE_ID) return;
+  handleGloveUse(event.source);
 });
