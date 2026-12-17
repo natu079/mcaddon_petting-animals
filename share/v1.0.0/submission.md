@@ -13,8 +13,7 @@
   - Source: GitHub `https://github.com/natu079/mcaddon_petting-animals`
 - クラフターズコロニー: **公開済み** — https://minecraft-mcworld.com/282632/
 - AORIN: **公開済み** — https://aorin.net/v/Petting-Animals-oCZY/
-- MCPEDL: CurseForge 承認・同期待ち（2026-12-17 時点で未公開）
-  - 同期 URL: https://mcpedl.com/petting-animals/
+- MCPEDL: **公開済み** — https://mcpedl.com/petting-animals/
 
 
 ## 用意するファイル
