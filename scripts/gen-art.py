@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
+from natunoa_brand import apply_brand_file
 
 ROOT = Path(__file__).resolve().parent.parent
 BP = ROOT / "packs" / "BP"
@@ -221,3 +222,7 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+    apply_brand_file(ART / "pack_icon_1024.png")
+    apply_brand_file(ART / "pack_icon_512.png")
+    apply_brand_file(BP / "pack_icon.png")
+    apply_brand_file(RP / "pack_icon.png")
